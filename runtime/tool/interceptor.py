@@ -161,9 +161,9 @@ class ToolInterceptor:
                         attempt,
                     )
                     # 2.执行原始工具
-                    # 进入execute函数，从头到尾执行里面代码，没有await，这个协程不会主动让出时间循环
-                    # 同步逻辑会阻塞当前事件循环，直到函数返回。回到wait_for，在判断是否超时
-                    # 如果有await协程会在await点出事件循环，事件循环可以调度其他任务。超时事件到了就会取消这个任务
+                    # 调用async def函数，首先得到协程对象，不会立即执行协程主体。asyncio.wait_for()会调度协程执行
+                    # 如果协程中包含同步阻塞代码，那么在遇到真正的挂起点之前，仍然可能阻塞时间循环
+                    # wait_for无法让事件循环在同步阻塞代码执行期间获得调度机会
                     result = await asyncio.wait_for(
                         execute(request),
                         timeout=tool_policy.timeout,
