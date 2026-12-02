@@ -1,13 +1,13 @@
 """BeforeMiddleware的约定框架接口，不需要强制继承基类"""
 from typing import Protocol
 
-from runtime.middleware.context import MiddlewareContext
-from runtime.middleware.decision import MiddlewareDecision
-from runtime.middleware.result import MiddlewareResult
+from runtime.middleware.tool.context import ToolMiddlewareContext
+from runtime.middleware.tool.decision import ToolMiddlewareDecision
+from runtime.middleware.tool.result import ToolMiddlewareResult
 
 
 #Protocol实现结构性子类型，只要一个类具备相同的属性，方法签名，检查器类型就认为实现了这个协议不用写class X(BeforeMiddleware)
-class BeforeMiddleware(Protocol):
+class ToolBeforeMiddleware(Protocol):
     """
     工具执行前的Middleware接口。
 
@@ -21,8 +21,8 @@ class BeforeMiddleware(Protocol):
 
     def before(
             self,
-            context:MiddlewareContext,
-    ) -> MiddlewareDecision:
+            context:ToolMiddlewareContext,
+    ) -> ToolMiddlewareDecision:
         """
         执行前治理。
 
@@ -33,7 +33,7 @@ class BeforeMiddleware(Protocol):
         """
 
         ...
-class AfterMiddleware(Protocol):
+class ToolAfterMiddleware(Protocol):
     """
     工具执行后的Middleware接口
 
@@ -46,9 +46,9 @@ class AfterMiddleware(Protocol):
 
     def after(
             self,
-            context:MiddlewareContext,
-            result:MiddlewareResult,
-    ) -> MiddlewareResult:
+            context:ToolMiddlewareContext,
+            result:ToolMiddlewareResult,
+    ) -> ToolMiddlewareResult:
         """
         执行后处理。
 

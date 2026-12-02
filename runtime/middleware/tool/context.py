@@ -5,7 +5,7 @@ from typing import Mapping, Any
 
 #frozen=True,实例创建之后不能直接给实例属性重新赋值，slots,不生成实例的_dict_,固定允许的属性列表
 @dataclass(frozen=True,slots=True)
-class MiddlewareContext:
+class ToolMiddlewareContext:
     """
     Middleware 执行上下文
 
@@ -48,7 +48,7 @@ class MiddlewareContext:
     @classmethod
     def from_tool_call(cls,
                        tool_call: Mapping[str, Any],
-                       metadata: Mapping[str, Any] | None = None) -> "MiddlewareContext" :
+                       metadata: Mapping[str, Any] | None = None) -> "ToolMiddlewareContext":
         """
         从通用Tool Call字典构建MiddlewareContext
 

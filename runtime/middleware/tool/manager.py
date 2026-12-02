@@ -1,21 +1,20 @@
 """管理Middleware并组织执行"""
 from collections.abc import Iterable
 
-from runtime.middleware.base import (
-    BeforeMiddleware,
-    AfterMiddleware,
+from runtime.middleware.tool.base import (
+    ToolBeforeMiddleware,
+    ToolAfterMiddleware,
 )
-from runtime.middleware.context import MiddlewareContext
-from runtime.middleware.decision import (
-    MiddlewareAction,
-    MiddlewareDecision,
+from runtime.middleware.tool.context import ToolMiddlewareContext
+from runtime.middleware.tool.decision import (
+    ToolMiddlewareAction,
+    ToolMiddlewareDecision,
 )
-from runtime.middleware.result import MiddlewareResult
+from runtime.middleware.tool.result import ToolMiddlewareResult
 
-class MiddlewareManager:
+class ToolMiddlewareManager:
     """
     Middleware 调度管理器
-
     负责：
     1.管理Before Middleware
     2.管理After Middleware
@@ -24,8 +23,8 @@ class MiddlewareManager:
     """
     def __init__(
             self,
-            before_middlewares: Iterable[BeforeMiddleware] | None = None,
-            after_middlewares: Iterable[AfterMiddleware] | None = None,):
+            before_middlewares: Iterable[ToolBeforeMiddleware] | None = None,
+            after_middlewares: Iterable[ToolAfterMiddleware] | None = None,):
         self._before_middlewares = []
         self._after_middlewares = []
         if before_middlewares is not None:
@@ -36,7 +35,7 @@ class MiddlewareManager:
             for middleware in after_middlewares:
                 self.register_after(middleware)
 
-    def register_before(self,middleware: BeforeMiddleware) -> None:
+    def register_before(self, middleware: ToolBeforeMiddleware) -> None:
         """注册 Before Middleware"""
         self._validate_middleware(middleware)
         self._validate_unique_name(
@@ -45,7 +44,7 @@ class MiddlewareManager:
         )
         self._before_middlewares.append(middleware)
 
-    def register_after(self,middleware: AfterMiddleware) -> None:
+    def register_after(self, middleware: ToolAfterMiddleware) -> None:
         """注册 After Middleware"""
         self._validate_middleware(middleware)
         self._validate_unique_name(
@@ -75,8 +74,8 @@ class MiddlewareManager:
             raise ValueError(f"Middleware 名称重复：{name}")
 
     def execute_before(self,
-                       context: MiddlewareContext,
-                       )-> MiddlewareDecision :
+                       context: ToolMiddlewareContext,
+                       )-> ToolMiddlewareDecision :
         """
         按顺序执行 Before Middleware
 
@@ -85,22 +84,22 @@ class MiddlewareManager:
         for middleware in self._before_middlewares:
             decision = middleware.before(context)
 
-            if not isinstance(decision,MiddlewareDecision):
+            if not isinstance(decision, ToolMiddlewareDecision):
                 raise TypeError(
                     f"Middleware{middleware.name}"
                     "必须返回MiddlewareDecision"
                 )
 
-            if decision.action != MiddlewareAction.ALLOW:
+            if decision.action != ToolMiddlewareAction.ALLOW:
                 return decision
 
-        return MiddlewareDecision.allow()
+        return ToolMiddlewareDecision.allow()
 
     def execute_after(
             self,
-            context: MiddlewareContext,
-            result: MiddlewareResult,
-    )-> MiddlewareResult:
+            context: ToolMiddlewareContext,
+            result: ToolMiddlewareResult,
+    )-> ToolMiddlewareResult:
         """
         按顺序执行 After Middleware
 
@@ -114,7 +113,7 @@ class MiddlewareManager:
                 current_result,
             )
 
-            if not isinstance(next_result,MiddlewareResult):
+            if not isinstance(next_result, ToolMiddlewareResult):
                 raise TypeError(
                     f"Middleware{middleware.name}"
                     "必须返回MiddlewareResult"

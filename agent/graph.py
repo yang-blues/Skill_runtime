@@ -4,14 +4,18 @@
 """
 from pathlib import Path
 
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START
 from langgraph.prebuilt import tools_condition
 
 from agent.state import AgentState
 from agent.prompts import SYSTEM_PROMPT
-from agent.tool_config import TOOL_POLICY_CONFIG
+from agent.tool_config import TOOL_POLICY_CONFIG, TOOL_RISK_POLICY_CONFIG
 from agent.tools import create_runtime_tools
 from llm_model.all_llm import llm
+from runtime.middleware.tool.manager import ToolMiddlewareManager
+from runtime.middleware.tool.policies import ToolRiskPolicyRegistry
+from runtime.middleware.tool.processors.tool_risk_policy.middleware import ToolRiskPolicyMiddleware
 from runtime.resource_reader import ResourceReader
 from runtime.script_runner import ScriptRunner
 from runtime.skill import SkillLoader
@@ -46,6 +50,12 @@ def create_agent_graph():
     #4.1将工具和对应策略注册到注册表
     tool_policy_registry.initialize_tool_policy_registry(runtime_tools,TOOL_POLICY_CONFIG)
 
+    #5.初始化ToolMiddleware管理器
+    #5.1初始化工具风险注册表（前置处理器）
+    tool_risk_policy_registry = ToolRiskPolicyRegistry()
+    tool_risk_policy_registry.initialize(tools=runtime_tools,policy_config=TOOL_RISK_POLICY_CONFIG)
+    #5.2初始化ToolMiddleware管理器
+    tool_middleware_manager = ToolMiddlewareManager(before_middlewares=[ToolRiskPolicyMiddleware(tool_risk_policy_registry)])
 
     # Agent 决策节点
     def agent_node(state: AgentState):
@@ -64,7 +74,7 @@ def create_agent_graph():
     builder = StateGraph(AgentState)
 
     builder.add_node("agent",agent_node)
-    builder.add_node("tools",create_tool_node(runtime_tools,tool_policy_registry))
+    builder.add_node("tools",create_tool_node(runtime_tools,tool_policy_registry,tool_middleware_manager))
 
     builder.add_edge(START,"agent")
     builder.add_conditional_edges(

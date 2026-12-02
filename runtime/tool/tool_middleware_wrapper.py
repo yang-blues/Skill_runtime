@@ -1,10 +1,10 @@
 from langchain_core.messages import ToolMessage
 from langgraph.types import interrupt
 
-from runtime.middleware.context import MiddlewareContext
-from runtime.middleware.decision import MiddlewareAction
-from runtime.middleware.manager import MiddlewareManager
-from runtime.middleware.result import MiddlewareResult
+from runtime.middleware.tool.context import ToolMiddlewareContext
+from runtime.middleware.tool.decision import ToolMiddlewareAction
+from runtime.middleware.tool.manager import ToolMiddlewareManager
+from runtime.middleware.tool.result import ToolMiddlewareResult
 from runtime.tool.interceptor import ToolInterceptor
 
 
@@ -19,7 +19,7 @@ class ToolMiddlewareWrapper:
         -> After Middleware
     """
     def __init__(self,
-                 middleware_manager: MiddlewareManager,
+                 middleware_manager: ToolMiddlewareManager,
                  interceptor: ToolInterceptor, ):
         self.middleware_manager = middleware_manager
         self.interceptor = interceptor
@@ -36,10 +36,10 @@ class ToolMiddlewareWrapper:
             status="error",
         )
     @staticmethod
-    def _build_context(request) -> MiddlewareContext:
+    def _build_context(request) -> ToolMiddlewareContext:
         """构建当前工具调用的治理上下文"""
 
-        return MiddlewareContext.from_tool_call(
+        return ToolMiddlewareContext.from_tool_call(
             request.tool_call,
         )
 
@@ -47,12 +47,12 @@ class ToolMiddlewareWrapper:
         """执行 Before Middleware ,并处理审批决策"""
         decision = self.middleware_manager.execute_before(context)
 
-        if decision.action == MiddlewareAction.DENY:
+        if decision.action == ToolMiddlewareAction.DENY:
             return self._build_error_tool_message(
                 request,
                 decision.reason,)
 
-        if decision.action == MiddlewareAction.REQUIRE_APPROVAL:
+        if decision.action == ToolMiddlewareAction.REQUIRE_APPROVAL:
             approved = interrupt({
                 "type":"tool_approved",
                 "tool_name":context.tool_name,
@@ -70,7 +70,7 @@ class ToolMiddlewareWrapper:
 
     def _run_after(
             self,
-            context:MiddlewareContext,
+            context:ToolMiddlewareContext,
             result,) -> ToolMessage | None:
         """执行 After Middleware"""
 
@@ -79,7 +79,7 @@ class ToolMiddlewareWrapper:
             and result.status == "error"
         )
 
-        middleware_result = MiddlewareResult(
+        middleware_result = ToolMiddlewareResult(
             value=result,
             is_error=is_error,
         )
