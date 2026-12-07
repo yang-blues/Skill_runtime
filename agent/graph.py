@@ -3,8 +3,6 @@
 动态数据：Catalog、已加载 Skill、Skill Context，在每次节点执行时读取。
 """
 from pathlib import Path
-
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START
 from langgraph.prebuilt import tools_condition
 
@@ -24,7 +22,7 @@ from runtime.tool.tool_node_factory import create_tool_node
 from runtime.tool.tool_registy import ToolPolicyRegistry
 
 
-def create_agent_graph():
+async def create_agent_graph(checkpointer):
     # 初始化，只执行一次
     skill_dir = Path(r"D:\ipython\Skill_runtime\skills")
     #1.skill的初始化操作
@@ -58,7 +56,7 @@ def create_agent_graph():
     tool_middleware_manager = ToolMiddlewareManager(before_middlewares=[ToolRiskPolicyMiddleware(tool_risk_policy_registry)])
 
     # Agent 决策节点
-    def agent_node(state: AgentState):
+    async def agent_node(state: AgentState):
         snapshot = context_builder.build(state)
 
         response = agent_runnable.invoke({
@@ -82,7 +80,7 @@ def create_agent_graph():
         tools_condition,)
     builder.add_edge("tools","agent")
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
 
