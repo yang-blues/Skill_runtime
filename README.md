@@ -16,9 +16,6 @@
 - [配置说明](#配置说明)
 - [开发与扩展指南](#开发与扩展指南)
 - [当前开发状态](#当前开发状态)
-- [贡献指南](#贡献指南)
-- [许可证](#许可证)
-
 ## 项目简介
 
 这个项目的目标不是实现一个「能调用大模型和工具」的 Agent，而是探索如何构建一个具有清晰职责边界、可扩展运行时、可控工具执行能力和持久化工作流能力的 **Agent Harness（Agent 基础框架）**。
@@ -270,15 +267,7 @@ Graph 编译时注入 Checkpointer，会话状态按 `thread_id` 隔离并持久
 
 ### 环境准备
 
-> ⚠️ **待补充**：仓库当前没有 `requirements.txt` / `pyproject.toml`，依赖版本尚未锁定。以下命令依据源码中的 import 整理，供本地环境准备参考。
-
-```bash
-pip install fastapi uvicorn python-dotenv PyYAML \
-    langchain langchain-openai langgraph langgraph-checkpoint-postgres \
-    "psycopg[binary]" psycopg-pool
-```
-
-此外需要一个可访问的持久化存储实例，以及一个兼容的模型服务端点与凭据。仅在使用 `runtime/approval/backends/redis_store.py` 时才需要 `redis` 依赖。
+根据requirements.txt文件完成环境配置
 
 ### 配置
 
@@ -409,18 +398,5 @@ pytest tests
 
 明确不在当前目标内：多租户、企业级分布式部署。
 
-## 贡献指南
 
-仓库目前**尚未建立完整的贡献流程**，也没有 `CONTRIBUTING.md`。如果你希望参与，建议：
 
-- 先在 issue 中讨论设计动机与影响范围，尤其是涉及模块边界的改动。
-- 保持既有职责划分：决策逻辑、运行时能力、基础设施不要相互渗透。
-- 新增能力尽量通过既有扩展点实现（Skill、工具级中间件、策略配置），并补充对应测试。
-- 不要提交 `.env`、凭据或个人本机路径；新增 Skill 请遵循 [`skills/README.md`](skills/README.md) 的格式规范。
-- 对尚未实现的功能请使用「计划中」表述，不要在文档或注释中描述为已实现。
-
-## 许可证
-
-> ⚠️ **待你确认**：仓库当前没有 `LICENSE` 文件，也未声明任何许可证。
-
-请维护者选择合适的开源许可证（例如 MIT、Apache-2.0 或 GPL-3.0），在仓库根目录添加 `LICENSE` 后再对外声明。在此之前，本项目不对使用、修改与分发权限作出任何承诺。
