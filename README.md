@@ -8,7 +8,6 @@
 
 - [项目简介](#项目简介)
 - [设计目标与核心理念](#设计目标与核心理念)
-- [整体架构](#整体架构)
 - [核心模块介绍](#核心模块介绍)
 - [核心设计特点](#核心设计特点)
 - [项目目录结构](#项目目录结构)
@@ -16,6 +15,7 @@
 - [配置说明](#配置说明)
 - [开发与扩展指南](#开发与扩展指南)
 - [当前开发状态](#当前开发状态)
+
 ## 项目简介
 
 这个项目的目标不是实现一个「能调用大模型和工具」的 Agent，而是探索如何构建一个具有清晰职责边界、可扩展运行时、可控工具执行能力和持久化工作流能力的 **Agent Harness（Agent 基础框架）**。
@@ -48,119 +48,6 @@ Graph 创建时只初始化长期不变的组件：模型绑定、工具集、�
 ### 安全默认与渐进扩展
 
 未配置风险策略的工具默认拒绝执行；敏感工具默认不允许自动重试；恢复中断时只接受明确的批准值。框架只提供必要的基础机制和少量默认处理器，不预置大量中间件，把具体策略留给扩展者定义。
-
-## 整体架构
-
-下图根据源码中的实际组装与调用关系绘制。实线表示运行期调用或数据流，虚线表示配置注入，以及尚未接入主链路或属于未来扩展的关系。
-
-```mermaid
-flowchart TB
-    subgraph S0["Infrastructure / 应用入口"]
-        APP["main.py<br/>FastAPI lifespan<br/>资源初始化与 Graph 编译"]
-        POOL["infrastructure/checkpointer.py<br/>连接池与 Checkpointer 工厂"]
-        DB[("外部持久化存储<br/>Checkpoint 数据表")]
-    end
-
-    subgraph S1["Agent 决策层"]
-        GRAPH["agent/graph.py<br/>StateGraph 组装与编译"]
-        AGENT["agent 节点<br/>上下文构建 + 模型决策"]
-        TNODE["tools 节点<br/>ToolNode 与调用包装"]
-        STATE["agent/state.py<br/>AgentState 与 reducer"]
-    end
-
-    subgraph S2["Context Builder"]
-        CB["ContextBuilder<br/>生成 ContextSnapshot"]
-        PROMPT["agent/prompts.py<br/>系统提示模板"]
-        CATALOG["Skill Catalog<br/>动态目录文本"]
-    end
-
-    subgraph S3["Skill Runtime"]
-        LOADER["SkillLoader<br/>发现 / 元数据解析 / 加载"]
-        REG["SkillRegistry<br/>内存注册表"]
-        IO["ResourceReader / ScriptRunner<br/>资源读取与脚本执行"]
-        DISK[("skills/ 目录<br/>SKILL.md / references / scripts")]
-    end
-
-    subgraph S4["Tool Runtime 执行可靠性"]
-        TOOLS["agent/tools.py<br/>Skill 生命周期工具集"]
-        TCFG["ToolPolicy 配置"]
-        TREG["ToolPolicyRegistry"]
-        WRAP["ToolMiddlewareWrapper<br/>统一包装工具调用"]
-        INT["ToolInterceptor<br/>超时 / 重试 / 退避 / 异常"]
-    end
-
-    subgraph S5["Middleware 扩展机制"]
-        MGR["ToolMiddlewareManager<br/>顺序调度与短路"]
-        PROTO["Before / After 协议<br/>Context / Decision / Result"]
-    end
-
-    subgraph S6["Tool Risk Governance"]
-        RCFG["ToolRiskPolicy 配置<br/>等级 / 启用 / 审批"]
-        RREG["ToolRiskPolicyRegistry<br/>初始化后冻结"]
-        RMW["ToolRiskPolicyMiddleware<br/>默认前置处理器"]
-    end
-
-    subgraph S7["Checkpoint Persistence"]
-        CKPT["Checkpointer<br/>注入 Graph"]
-        THREAD["会话隔离<br/>thread_id"]
-        RESUME["工作流中断与恢复<br/>interrupt + Command resume"]
-    end
-
-    subgraph S8["独立子系统 / 未来扩展（未接入主链路）"]
-        APPR["runtime/approval/<br/>审批记录模型与存储抽象"]
-        FUTURE["graph / node 级 Middleware<br/>占位目录"]
-    end
-
-    APP -->|"lifespan 初始化"| POOL
-    POOL -->|"构造"| CKPT
-    CKPT -->|"注入"| GRAPH
-    CKPT --> DB
-    THREAD -->|"标识会话"| CKPT
-    RESUME -->|"依赖"| CKPT
-
-    GRAPH -->|"add_node"| AGENT
-    GRAPH -->|"add_node"| TNODE
-    AGENT -->|"tools_condition 分支"| TNODE
-    TNODE -->|"结果回传"| AGENT
-    AGENT -->|"读写"| STATE
-    STATE -->|"整状态持久化"| CKPT
-
-    AGENT -->|"每轮 build state"| CB
-    CATALOG -->|"注入快照字段"| CB
-    CB -->|"上下文快照"| PROMPT
-    PROMPT -->|"渲染后调用模型"| AGENT
-
-    LOADER -->|"扫描"| DISK
-    LOADER --> REG
-    REG -->|"提供元数据"| CATALOG
-    IO --> DISK
-    TOOLS -->|"load / unload / reload / refresh"| LOADER
-    TOOLS -->|"read_resource / run_script"| IO
-    TOOLS -->|"绑定为工具"| TNODE
-
-    TNODE -->|"wrap_tool_call"| WRAP
-    WRAP -->|"1. Before"| MGR
-    MGR -->|"按序执行"| PROTO
-    MGR -->|"调用默认处理器"| RMW
-    RCFG -.->|"初始化"| RREG
-    RMW -->|"查询策略"| RREG
-    RMW -->|"REQUIRE_APPROVAL 触发审批"| RESUME
-    WRAP -->|"2. 放行后"| INT
-    TCFG -.->|"初始化"| TREG
-    TREG -->|"提供执行策略"| INT
-    INT -->|"3. 执行原始工具"| TOOLS
-    WRAP -->|"4. After"| MGR
-    WRAP -->|"返回结果"| TNODE
-
-    APPR -.->|"尚未接入"| WRAP
-    FUTURE -.->|"占位"| MGR
-```
-
-读图补充：
-
-- `DENY` 决策会直接返回错误结果，不再进入拦截器；图中只画出 `REQUIRE_APPROVAL` 这条需要暂停与恢复的分支。
-- Checkpoint 持久化的是整个 Graph State，不只保存对话消息。
-- `runtime/approval/` 与 `graph/`、`node/` 级 Middleware 目录以虚线表示：前者已实现但未接入主链路，后者目前只是占位。
 
 ## 核心模块介绍
 
@@ -298,12 +185,12 @@ uvicorn main:app --reload
 
 ## 配置说明
 
-| 变量名 | 读取位置 | 是否必需 | 说明 |
-| --- | --- | --- | --- |
-| `POSTGRES_URI` | [`main.py`](main.py) | 必需 | Checkpoint 持久化存储的连接串；缺失时应用在启动阶段直接报错 |
-| `QWEN_KEY` | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需 | 模型服务凭据 |
-| `QWEN_BASE_URL` | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需 | 模型服务地址 |
-| `LANGGRAPH_STRICT_MSGPACK` | 现有本地配置中存在 | 可选 | 项目代码未直接读取，由运行时框架解释；语义以运行时文档为准 |
+| 变量名                     | 读取位置                                       | 是否必需 | 说明                                                        |
+| -------------------------- | ---------------------------------------------- | -------- | ----------------------------------------------------------- |
+| `POSTGRES_URI`             | [`main.py`](main.py)                           | 必需     | Checkpoint 持久化存储的连接串；缺失时应用在启动阶段直接报错 |
+| `QWEN_KEY`                 | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需     | 模型服务凭据                                                |
+| `QWEN_BASE_URL`            | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需     | 模型服务地址                                                |
+| `LANGGRAPH_STRICT_MSGPACK` | 现有本地配置中存在                             | 可选     | 项目代码未直接读取，由运行时框架解释；语义以运行时文档为准  |
 
 补充：
 
@@ -376,27 +263,24 @@ pytest tests
 
 以下状态均依据当前仓库源码整理。
 
-| 能力 | 状态 | 说明 |
-| --- | --- | --- |
-| Skill 发现、注册、加载、卸载、重载与目录刷新 | 已实现 | 含 Frontmatter 解析、注册表原子替换与动态 Catalog |
-| Skill 资源读取与脚本执行 | 已实现 | 含路径穿越防护、脚本类型限制、超时与输出长度限制 |
-| Context Builder 与不可变上下文快照 | 已实现 | 上下文组织集中在独立模块 |
-| 工具执行策略注册与拦截 | 已实现 | 超时、重试、指数退避加随机抖动、异常归一化 |
-| 工具级 Middleware 机制 | 已实现 | Before / After 协议、Context / Decision / Result、Manager 调度 |
-| 工具风险治理与人工审批 | 已实现 | 风险等级、启用状态、审批中断与恢复、未配置策略拒绝执行 |
-| Graph 编排与 Checkpoint 持久化 | 已实现 | 整状态持久化、`thread_id` 隔离、重启恢复、中断恢复 |
-| 应用生命周期与连接池管理 | 已实现 | 启动初始化、退出释放 |
-| 独立审批记录子系统 | 已实现但未接入主链路 | 模型、存储协议、管理器与 Redis 后端可独立使用 |
-| 依赖清单与 `.env.example` | 待补充 | 仓库暂无版本锁定文件与配置模板 |
-| Skill 根目录配置化 | 待完善 | 当前为代码内常量 |
-| HTTP 路由 / 对外接口 | 待完善 | 当前入口只完成初始化与 Graph 编译 |
-| 部分早期测试断言 | 待完善 | 随接口演进尚未全部同步 |
-| Graph / Node 级 Middleware | 计划中 | 目录仅为占位，尚未实现 |
-| 长期记忆模块 | 计划中 | 与 Checkpoint 的短期工作流状态明确区分 |
-| 审批子系统接入主链路与审批界面 | 计划中 | 尚未实现 |
-| 权限模块 | 计划中 | 当前为占位文件 |
+| 能力                                         | 状态                 | 说明                                                           |
+| -------------------------------------------- | -------------------- | -------------------------------------------------------------- |
+| Skill 发现、注册、加载、卸载、重载与目录刷新 | 已实现               | 含 Frontmatter 解析、注册表原子替换与动态 Catalog              |
+| Skill 资源读取与脚本执行                     | 已实现               | 含路径穿越防护、脚本类型限制、超时与输出长度限制               |
+| Context Builder 与不可变上下文快照           | 已实现               | 上下文组织集中在独立模块                                       |
+| 工具执行策略注册与拦截                       | 已实现               | 超时、重试、指数退避加随机抖动、异常归一化                     |
+| 工具级 Middleware 机制                       | 已实现               | Before / After 协议、Context / Decision / Result、Manager 调度 |
+| 工具风险治理与人工审批                       | 已实现               | 风险等级、启用状态、审批中断与恢复、未配置策略拒绝执行         |
+| Graph 编排与 Checkpoint 持久化               | 已实现               | 整状态持久化、`thread_id` 隔离、重启恢复、中断恢复             |
+| 应用生命周期与连接池管理                     | 已实现               | 启动初始化、退出释放                                           |
+| 独立审批记录子系统                           | 已实现但未接入主链路 | 模型、存储协议、管理器与 Redis 后端可独立使用                  |
+| 依赖清单与 `.env.example`                    | 待补充               | 仓库暂无版本锁定文件与配置模板                                 |
+| Skill 根目录配置化                           | 待完善               | 当前为代码内常量                                               |
+| HTTP 路由 / 对外接口                         | 待完善               | 当前入口只完成初始化与 Graph 编译                              |
+| 部分早期测试断言                             | 待完善               | 随接口演进尚未全部同步                                         |
+| Graph / Node 级 Middleware                   | 计划中               | 目录仅为占位，尚未实现                                         |
+| 长期记忆模块                                 | 计划中               | 与 Checkpoint 的短期工作流状态明确区分                         |
+| 审批子系统接入主链路与审批界面               | 计划中               | 尚未实现                                                       |
+| 权限模块                                     | 计划中               | 当前为占位文件                                                 |
 
 明确不在当前目标内：多租户、企业级分布式部署。
-
-
-
