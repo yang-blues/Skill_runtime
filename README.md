@@ -55,6 +55,10 @@ Graph 创建时只初始化长期不变的组件：模型绑定、工具集、�
 
 [`main.py`](main.py) 通过应用生命周期钩子完成资源初始化，并把编译好的 Graph 挂载到应用状态上。[`infrastructure/checkpointer.py`](infrastructure/checkpointer.py) 负责创建连接池、构造 Checkpointer、执行初始化迁移，并在退出时释放资源。把资源生命周期收拢到基础设施层，是为了让 Graph 组装代码只关心「拿到一个 Checkpointer」，而不关心连接如何创建和关闭。
 
+### 集中配置与日志
+
+[`utils/env_utils.py`](utils/env_utils.py) 在导入时统一读取环境变量并暴露为模块级常量，模型实例、应用入口与 Skill 根目录都从这里取配置，不再各自解析 `.env`；[`utils/log_utils.py`](utils/log_utils.py) 提供进程级统一日志器。把配置读取收拢到一处，是为了让「某个值从哪来」有唯一答案，也便于在不同部署环境中替换配置来源。由于采用导入时绑定，配置变更需要重启进程才会生效。
+
 ### Agent 决策层
 
 [`agent/graph.py`](agent/graph.py) 是运行时组件的集中组装点：创建 Skill 运行时组件、工具集、上下文构建器、两套策略注册表和中间件管理器，然后定义 `agent` 与 `tools` 两个节点及其条件边，最后编译为带 Checkpointer 的 Graph。[`agent/state.py`](agent/state.py) 定义状态结构与合并规则，[`agent/prompts.py`](agent/prompts.py) 定义系统提示模板，[`agent/tools.py`](agent/tools.py) 定义暴露给模型的工具，[`agent/tool_config.py`](agent/tool_config.py) 集中声明两类策略配置。
@@ -145,6 +149,9 @@ Graph 编译时注入 Checkpointer，会话状态按 `thread_id` 隔离并持久
 ├── infrastructure/                  # 基础设施层：Checkpoint 资源生命周期
 │   └── checkpointer.py
 ├── llm_model/                       # 模型实例初始化
+├── utils/                           # 集中配置读取与进程级日志
+│   ├── env_utils.py                 # 环境变量统一读取（含 SKILL_DIR 与观测凭据）
+│   └── log_utils.py                 # 统一日志器
 ├── skills/                          # 磁盘上的 Skill 资产与格式规范
 │   └── README.md                    # Skill 目录与 SKILL.md 格式说明
 └── tests/                           # 各模块的单元测试与端到端测试
@@ -164,7 +171,12 @@ Graph 编译时注入 Checkpointer，会话状态按 `thread_id` 隔离并持久
 QWEN_KEY=
 QWEN_BASE_URL=
 POSTGRES_URI=
+SKILL_DIR=
 LANGGRAPH_STRICT_MSGPACK=
+# 以下三项为可观测性配置，留空时观测功能自动降级禁用
+LANGFUSE_PUBLIC_KEY=
+LANGFUSE_SECRET_KEY=
+LANGFUSE_BASE_URL=
 ```
 
 ### 启动
@@ -185,19 +197,24 @@ uvicorn main:app --reload
 
 ## 配置说明
 
-| 变量名                     | 读取位置                                       | 是否必需 | 说明                                                        |
-| -------------------------- | ---------------------------------------------- | -------- | ----------------------------------------------------------- |
-| `POSTGRES_URI`             | [`main.py`](main.py)                           | 必需     | Checkpoint 持久化存储的连接串；缺失时应用在启动阶段直接报错 |
-| `QWEN_KEY`                 | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需     | 模型服务凭据                                                |
-| `QWEN_BASE_URL`            | [`llm_model/all_llm.py`](llm_model/all_llm.py) | 必需     | 模型服务地址                                                |
-| `LANGGRAPH_STRICT_MSGPACK` | 现有本地配置中存在                             | 可选     | 项目代码未直接读取，由运行时框架解释；语义以运行时文档为准  |
+| 变量名                     | 读取位置                               | 是否必需 | 说明                                                                     |
+| -------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------ |
+| `POSTGRES_URI`             | [`utils/env_utils.py`](utils/env_utils.py) | 必需     | Checkpoint 连接串；由 `main.lifespan` 消费，缺失时启动阶段报错           |
+| `QWEN_KEY`                 | 同上                                   | 必需     | 模型服务凭据，映射为模块常量 `QWEN_API_KEY`                             |
+| `QWEN_BASE_URL`            | 同上                                   | 必需     | 模型服务地址                                                             |
+| `SKILL_DIR`                | 同上                                   | 必需     | Skill 根目录，由 `agent/graph.py` 经 `Path()` 解析后交给 `SkillLoader`   |
+| `LANGFUSE_PUBLIC_KEY`<br>`LANGFUSE_SECRET_KEY`<br>`LANGFUSE_BASE_URL` | 同上 | 可选 | 可观测性凭据与地址；三项齐全才启用，任一缺失则降级禁用，不影响应用启动 |
+| `LANGGRAPH_STRICT_MSGPACK` | 现有本地配置中存在                     | 可选     | 项目代码未直接读取，由运行时框架解释；语义以运行时文档为准               |
 
 补充：
 
 - 请勿把凭据、连接串写入 README 或提交到仓库；`.env` 已被忽略。
 - 仓库暂无 `.env.example` 模板（待补充）。
+- 所有变量由 [`utils/env_utils.py`](utils/env_utils.py) 在**导入时**统一读取为模块级常量；[`main.py`](main.py)、[`llm_model/all_llm.py`](llm_model/all_llm.py) 与 [`agent/graph.py`](agent/graph.py) 从这里导入，不再各自调用 `load_dotenv()`。因此修改 `.env` 后需要重启进程才会生效。
+- `env_utils.py` 使用 `load_dotenv(override=True)`：`.env` 中的值会**覆盖**进程里已存在的同名环境变量。用容器环境变量注入配置时需注意这一优先级。
+- [`utils/log_utils.py`](utils/log_utils.py) 提供进程级统一日志器，导入时创建 `logs/` 目录。可观测性客户端在 `main.lifespan` 中初始化与释放；配置不完整或初始化失败时降级运行，不阻断应用启动。
 - 两类工具策略不是环境变量，集中声明在 [`agent/tool_config.py`](agent/tool_config.py) 的 `TOOL_POLICY_CONFIG` 与 `TOOL_RISK_POLICY_CONFIG`。
-- Skill 根目录当前在 [`agent/graph.py`](agent/graph.py) 中以代码内常量指定，**尚未提供配置项**；迁移到其他环境时需要相应调整，配置化属于待完善项。
+- Skill 根目录由 `SKILL_DIR` 指定；缺失时启动阶段会抛 `TypeError`，指向不存在的目录会抛 `FileNotFoundError`，指向空目录则 Catalog 为空但 Graph 仍可编译。
 
 ## 开发与扩展指南
 
@@ -273,9 +290,10 @@ pytest tests
 | 工具风险治理与人工审批                       | 已实现               | 风险等级、启用状态、审批中断与恢复、未配置策略拒绝执行         |
 | Graph 编排与 Checkpoint 持久化               | 已实现               | 整状态持久化、`thread_id` 隔离、重启恢复、中断恢复             |
 | 应用生命周期与连接池管理                     | 已实现               | 启动初始化、退出释放                                           |
+| 集中配置读取与统一日志                       | 已实现               | `utils/env_utils.py` 统一读取，`utils/log_utils.py` 统一日志   |
 | 独立审批记录子系统                           | 已实现但未接入主链路 | 模型、存储协议、管理器与 Redis 后端可独立使用                  |
 | 依赖清单与 `.env.example`                    | 待补充               | 仓库暂无版本锁定文件与配置模板                                 |
-| Skill 根目录配置化                           | 待完善               | 当前为代码内常量                                               |
+| Skill 根目录配置化                           | 已实现               | 由 `SKILL_DIR` 环境变量指定，`Path()` 解析后交给 SkillLoader   |
 | HTTP 路由 / 对外接口                         | 待完善               | 当前入口只完成初始化与 Graph 编译                              |
 | 部分早期测试断言                             | 待完善               | 随接口演进尚未全部同步                                         |
 | Graph / Node 级 Middleware                   | 计划中               | 目录仅为占位，尚未实现                                         |
