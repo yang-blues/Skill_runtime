@@ -20,11 +20,12 @@ from runtime.skill import SkillLoader
 from runtime.context.context_builder import ContextBuilder
 from runtime.tool.tool_node_factory import create_tool_node
 from runtime.tool.tool_registy import ToolPolicyRegistry
+from utils.env_utils import SKILL_DIR
 
 
 async def create_agent_graph(checkpointer):
     # 初始化，只执行一次
-    skill_dir = Path(r"D:\ipython\Skill_runtime\skills")
+    skill_dir = Path(SKILL_DIR)
     #1.skill的初始化操作
     #1.1创建SkillLoader实例
     skill_loader = SkillLoader(skill_dir)
