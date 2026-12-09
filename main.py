@@ -6,7 +6,8 @@ from infrastructure.checkpointer import managed_postgres_checkpointer
 from runtime.observability.langfuse_client import init_langfuse, shutdown_langfuse
 from utils.env_utils import POSTGRES_URI
 from utils.log_utils import log
-
+from api.chat import router as chat_router
+from api.approval import router as approval_router
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -33,3 +34,6 @@ async def lifespan(app:FastAPI):
         log.info("Langfuse资源已释放")
 
 app = FastAPI(lifespan=lifespan)
+
+app.include_router(chat_router, prefix="/api", tags=["Chat"])
+app.include_router(approval_router, prefix="/api", tags=["Approval"])
