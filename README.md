@@ -106,10 +106,6 @@ Graph 编译时注入 Checkpointer，会话状态按 `thread_id` 隔离并持久
 
 > 这里保存的是**短期工作流状态**，不是长期记忆模块；当前未实现跨会话记忆、长期记忆或自动记忆提取。
 
-### 独立审批记录子系统
-
-[`runtime/approval/`](runtime/approval/) 定义了审批请求与记录模型、存储接口协议、幂等与状态机管理逻辑，并提供一个基于 Redis 的存储实现。**该子系统目前已实现，但尚未接入 Graph 主链路**；主链路的人工审批由前述中断机制完成，二者不要混淆。
-
 ## 核心设计特点
 
 1. **Skill 作为运行时能力而非提示词**：能力目录动态构建、会话内可装卸可刷新、资源与脚本按需执行，管理逻辑独立于决策逻辑。
@@ -143,7 +139,6 @@ Graph 编译时注入 Checkpointer，会话状态按 `thread_id` 隔离并持久
 │   │   │   └── processors/         # 默认前置处理器
 │   │   ├── graph/                   # 占位：Graph 级中间件（未来扩展）
 │   │   └── node/                    # 占位：Node 级中间件（未来扩展）
-│   ├── approval/                    # 独立审批记录子系统，尚未接入主链路
 │   ├── resource_reader.py           # Skill 参考资料读取
 │   └── script_runner.py             # Skill 脚本执行
 ├── infrastructure/                  # 基础设施层：Checkpoint 资源生命周期
@@ -263,10 +258,6 @@ Manager 按注册顺序执行，遇到非 `ALLOW` 决策立即短路；`After` �
 
 在 [`agent/tool_config.py`](agent/tool_config.py) 中维护工具名称与策略的映射。两个注册表在初始化时都会校验「工具与策略完全匹配」，缺失或多余策略会导致启动失败；风险策略注册表在初始化成功后冻结，避免运行期被意外改写。
 
-### 扩展审批存储
-
-[`runtime/approval/store.py`](runtime/approval/store.py) 定义了存储接口协议，实现 `create_if_absent`、`get_by_id`、`get_by_idempotency_key`、`transition_status` 即可替换后端。仓库内已有 Redis 实现和测试用的内存实现。注意该子系统尚未接入主链路。
-
 ### 运行测试
 
 ```bash
@@ -291,14 +282,12 @@ pytest tests
 | Graph 编排与 Checkpoint 持久化               | 已实现               | 整状态持久化、`thread_id` 隔离、重启恢复、中断恢复             |
 | 应用生命周期与连接池管理                     | 已实现               | 启动初始化、退出释放                                           |
 | 集中配置读取与统一日志                       | 已实现               | `utils/env_utils.py` 统一读取，`utils/log_utils.py` 统一日志   |
-| 独立审批记录子系统                           | 已实现但未接入主链路 | 模型、存储协议、管理器与 Redis 后端可独立使用                  |
 | 依赖清单与 `.env.example`                    | 待补充               | 仓库暂无版本锁定文件与配置模板                                 |
 | Skill 根目录配置化                           | 已实现               | 由 `SKILL_DIR` 环境变量指定，`Path()` 解析后交给 SkillLoader   |
 | HTTP 路由 / 对外接口                         | 待完善               | 当前入口只完成初始化与 Graph 编译                              |
 | 部分早期测试断言                             | 待完善               | 随接口演进尚未全部同步                                         |
 | Graph / Node 级 Middleware                   | 计划中               | 目录仅为占位，尚未实现                                         |
 | 长期记忆模块                                 | 计划中               | 与 Checkpoint 的短期工作流状态明确区分                         |
-| 审批子系统接入主链路与审批界面               | 计划中               | 尚未实现                                                       |
 | 权限模块                                     | 计划中               | 当前为占位文件                                                 |
 
 明确不在当前目标内：多租户、企业级分布式部署。

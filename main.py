@@ -22,7 +22,7 @@ async def lifespan(app:FastAPI):
             max_size=10,
         ) as checkpointer:
             #应用启动时创建Graph
-            app.state.graph =await create_agent_graph(checkpointer)
+            app.state.graph = create_agent_graph(checkpointer)
             log.info("Langgraph初始化成功")
             yield
 

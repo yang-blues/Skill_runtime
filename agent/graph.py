@@ -23,7 +23,7 @@ from runtime.tool.tool_registy import ToolPolicyRegistry
 from utils.env_utils import SKILL_DIR
 
 
-async def create_agent_graph(checkpointer):
+def create_agent_graph(checkpointer):
     # 初始化，只执行一次
     skill_dir = Path(SKILL_DIR)
     #1.skill的初始化操作
@@ -60,7 +60,7 @@ async def create_agent_graph(checkpointer):
     async def agent_node(state: AgentState):
         snapshot = context_builder.build(state)
 
-        response = agent_runnable.invoke({
+        response = await agent_runnable.ainvoke({
             "messages": list(snapshot.messages),
             "loaded_skills": snapshot.loaded_skills,
             "skill_context": snapshot.skill_context,
