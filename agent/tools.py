@@ -5,7 +5,6 @@ from langchain_core.messages import ToolMessage
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import Command, Overwrite
 
-from agent.state import AgentState
 from runtime.resource_reader import ResourceReader
 from runtime.script_runner import ScriptRunner
 from runtime.skill import SkillLoader
