@@ -39,7 +39,7 @@ class ExperienceStatus(str, Enum):
     IN_PROGRESS = "in_progress" #经历正在进行
     COMPLETED = "completed" #经历正常完成
     FAILED = "failed" #经历执行失败
-    CANCELED = "canceled" #经历被主动取消
+    CANCELLED = "cancelled" #经历被主动取消
     INTERRUPTED = "interrupted" #经历暂停中断，后续可能恢复
 
 class Experience(BaseModel):
