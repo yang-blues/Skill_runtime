@@ -26,7 +26,7 @@ class ExperienceEvent(BaseModel):
     event_id:UUID = Field(default_factory=uuid4)
 
     #事件类型
-    event_type = ExperienceEventType
+    event_type : ExperienceEventType
 
     #事件原始内容
     content:dict[str, Any]
@@ -50,7 +50,7 @@ class Experience(BaseModel):
     # =========================
     # Identity
     # =========================
-    event_id:UUID = Field(default_factory=uuid4)
+    experience_id:UUID = Field(default_factory=uuid4)
 
     thread_id: str
 
